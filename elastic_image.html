@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Elastic Image</title>
+<style>
+  body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; background: #111; }
+  canvas { background: #000; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const img = new Image();
+img.src = "image.png";  // картинка рядом с HTML
+img.onload = () => {
+  canvas.width = img.width;
+  canvas.height = img.height;
+  initMesh();
+  requestAnimationFrame(loop);
+};
+
+const GRID = 20; // размер сетки (меньше → более эластично)
+let points = [], triangles = [];
+
+function initMesh() {
+  points = [];
+  for (let y = 0; y <= img.height; y += GRID) {
+    for (let x = 0; x <= img.width; x += GRID) {
+      points.push({x, y, ox: x, oy: y, vx: 0, vy: 0});
+    }
+  }
+
+  const cols = Math.floor(img.width / GRID) + 1;
+  const rows = Math.floor(img.height / GRID) + 1;
+  triangles = [];
+
+  for (let y = 0; y < rows - 1; y++) {
+    for (let x = 0; x < cols - 1; x++) {
+      let p1 = points[y * cols + x];
+      let p2 = points[y * cols + x + 1];
+      let p3 = points[(y + 1) * cols + x];
+      let p4 = points[(y + 1) * cols + x + 1];
+
+      // два треугольника на каждый квадратик
+      triangles.push([p1, p2, p3]);
+      triangles.push([p3, p2, p4]);
+    }
+  }
+}
+
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let p of points) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.9;
+    p.vy *= 0.9;
+    p.x += (p.ox - p.x) * 0.05;
+    p.y += (p.oy - p.y) * 0.05;
+  }
+
+  for (let t of triangles) {
+    drawTriangle(t[0], t[1], t[2]);
+  }
+
+  requestAnimationFrame(loop);
+}
+
+function drawTriangle(p1, p2, p3) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.lineTo(p3.x, p3.y);
+  ctx.closePath();
+  ctx.clip();
+
+  const sx = Math.min(p1.ox, p2.ox, p3.ox);
+  const sy = Math.min(p1.oy, p2.oy, p3.oy);
+  const sw = Math.max(p1.ox, p2.ox, p3.ox) - sx;
+  const sh = Math.max(p1.oy, p2.oy, p3.oy) - sy;
+
+  const dx = Math.min(p1.x, p2.x, p3.x);
+  const dy = Math.min(p1.y, p2.y, p3.y);
+  const dw = Math.max(p1.x, p2.x, p3.x) - dx;
+  const dh = Math.max(p1.y, p2.y, p3.y) - dy;
+
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+let dragging = false;
+canvas.addEventListener("mousedown", () => dragging = true);
+canvas.addEventListener("mouseup", () => dragging = false);
+canvas.addEventListener("mousemove", e => {
+  if (!dragging) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  for (let p of points) {
+    const dx = p.x - mx;
+    const dy = p.y - my;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 80) {
+      p.vx += dx * 0.3;
+      p.vy += dy * 0.3;
+    }
+  }
+});
+</script>
+</body>
+</html>
